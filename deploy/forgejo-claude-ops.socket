@@ -4,10 +4,11 @@ Description=forgejo-claude health and metrics socket
 [Socket]
 ListenStream=/run/forgejo-claude-ops.sock
 FileDescriptorName=ops
+Service=forgejo-claude.service
 SocketUser=root
 SocketGroup=root
 SocketMode=0600
-Service=forgejo-claude.service
+RemoveOnStop=yes
 
 [Install]
 WantedBy=sockets.target

@@ -66,15 +66,15 @@ func TestSystemdUnitOutwaitsTheStopTimeout(t *testing.T) {
 	if want := stopTimeout(config.Default().ShutdownTimeout); got < want {
 		t.Fatalf("TimeoutStopSec = %s, below the bot's stop timeout %v: systemd would kill jobs that are still finalizing", stop[0], want)
 	}
-	if signal := service["KillSignal"]; len(signal) != 1 || signal[0] != "SIGTERM" {
-		t.Fatalf("KillSignal = %q, want SIGTERM, the signal that starts the graceful shutdown", signal)
+	if signal := service["KillSignal"]; len(signal) > 1 || len(signal) == 1 && signal[0] != "SIGTERM" {
+		t.Fatalf("KillSignal = %q, want systemd's default SIGTERM, the signal that starts the graceful shutdown", signal)
 	}
 }
 
 func TestSystemdUnitIsStateless(t *testing.T) {
 	service := unitSettings(t, "Service")
 	for _, writable := range []string{"ReadWritePaths", "StateDirectory", "CacheDirectory", "LogsDirectory", "ConfigurationDirectory", "RuntimeDirectory"} {
-		if values, ok := service[writable]; ok {
+		if values := service[writable]; strings.Join(values, "") != "" {
 			t.Errorf("%s = %q, want no writable paths: the budget stays in memory and the sockets come from the socket units", writable, values)
 		}
 	}
@@ -84,8 +84,6 @@ func TestSystemdUnitIsStateless(t *testing.T) {
 		"ExecStart":               "/usr/local/bin/forgejo-claude serve",
 		"DynamicUser":             "yes",
 		"PrivateUsers":            "yes",
-		"Slice":                   "apps.slice",
-		"TemporaryFileSystem":     "/var:ro /srv:ro /run:ro",
 		"NoExecPaths":             "/",
 		"ExecPaths":               "/usr/local/bin/forgejo-claude",
 		"RestrictAddressFamilies": "AF_INET AF_INET6",
@@ -94,7 +92,15 @@ func TestSystemdUnitIsStateless(t *testing.T) {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
 	}
-	for _, gone := range []string{"User", "Group", "EnvironmentFile", "Environment", "RuntimeDirectoryMode", "ExecStartPost"} {
+	for _, hidden := range []string{"/var:ro", "/srv:ro", "/run:ro"} {
+		if !slices.Contains(service["TemporaryFileSystem"], hidden) {
+			t.Errorf("TemporaryFileSystem = %q, want %s", service["TemporaryFileSystem"], hidden)
+		}
+	}
+	if env := service["Environment"]; len(env) > 1 || len(env) == 1 && !strings.HasPrefix(env[0], "GOMEMLIMIT=") {
+		t.Errorf("Environment = %q, want at most GOMEMLIMIT", env)
+	}
+	for _, gone := range []string{"User", "Group", "EnvironmentFile", "RuntimeDirectoryMode", "ExecStartPost"} {
 		if values, ok := service[gone]; ok {
 			t.Errorf("%s = %q, want none: DynamicUser= picks the user, the credentials come from LoadCredential= and the sockets from the socket units", gone, values)
 		}

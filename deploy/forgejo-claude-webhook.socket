@@ -1,13 +1,14 @@
 [Unit]
-Description=forgejo-claude webhook socket for Caddy
+Description=forgejo-claude webhook socket for the reverse proxy
 
 [Socket]
 ListenStream=/run/forgejo-claude.sock
 FileDescriptorName=webhook
+Service=forgejo-claude.service
 SocketUser=root
 SocketGroup=http
 SocketMode=0660
-Service=forgejo-claude.service
+RemoveOnStop=yes
 
 [Install]
 WantedBy=sockets.target

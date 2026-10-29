@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,16 +12,19 @@ import (
 	"git.opengrind.org/open-grind/claude-bot/internal/config"
 )
 
-const unitFile = "../../deploy/forgejo-claude.service"
+const (
+	deployDir   = "../../deploy"
+	serviceUnit = "forgejo-claude.service"
+)
 
-func unitSettings(t *testing.T, section string) map[string][]string {
+func unitFile(t *testing.T, name string) map[string]map[string][]string {
 	t.Helper()
-	f, err := os.Open(unitFile)
+	f, err := os.Open(filepath.Join(deployDir, name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	settings := map[string][]string{}
+	sections := map[string]map[string][]string{}
 	current := ""
 	lines := bufio.NewScanner(f)
 	for lines.Scan() {
@@ -29,18 +33,24 @@ func unitSettings(t *testing.T, section string) map[string][]string {
 		case line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";"):
 		case strings.HasPrefix(line, "["):
 			current = strings.Trim(line, "[]")
-		case current == section:
+			sections[current] = map[string][]string{}
+		default:
 			key, value, ok := strings.Cut(line, "=")
-			if !ok {
-				t.Fatalf("malformed unit line %q", line)
+			if !ok || current == "" {
+				t.Fatalf("malformed line %q in %s", line, name)
 			}
-			settings[key] = append(settings[key], value)
+			sections[current][key] = append(sections[current][key], value)
 		}
 	}
 	if err := lines.Err(); err != nil {
 		t.Fatal(err)
 	}
-	return settings
+	return sections
+}
+
+func unitSettings(t *testing.T, section string) map[string][]string {
+	t.Helper()
+	return unitFile(t, serviceUnit)[section]
 }
 
 func TestSystemdUnitOutwaitsTheStopTimeout(t *testing.T) {
@@ -63,47 +73,72 @@ func TestSystemdUnitOutwaitsTheStopTimeout(t *testing.T) {
 
 func TestSystemdUnitIsStateless(t *testing.T) {
 	service := unitSettings(t, "Service")
-	for _, writable := range []string{"ReadWritePaths", "StateDirectory", "CacheDirectory", "LogsDirectory", "ConfigurationDirectory"} {
+	for _, writable := range []string{"ReadWritePaths", "StateDirectory", "CacheDirectory", "LogsDirectory", "ConfigurationDirectory", "RuntimeDirectory"} {
 		if values, ok := service[writable]; ok {
-			t.Errorf("%s = %q, want no writable paths besides the runtime directory of the sockets", writable, values)
+			t.Errorf("%s = %q, want no writable paths: the budget stays in memory and the sockets come from the socket units", writable, values)
 		}
 	}
 	for key, want := range map[string]string{
+		"Type":                    "exec",
 		"ProtectSystem":           "strict",
 		"ExecStart":               "/usr/local/bin/forgejo-claude serve",
 		"DynamicUser":             "yes",
+		"PrivateUsers":            "yes",
 		"Slice":                   "apps.slice",
-		"RestrictAddressFamilies": "AF_UNIX AF_INET AF_INET6",
+		"TemporaryFileSystem":     "/var:ro /srv:ro /run:ro",
+		"NoExecPaths":             "/",
+		"ExecPaths":               "/usr/local/bin/forgejo-claude",
+		"RestrictAddressFamilies": "AF_INET AF_INET6",
 	} {
 		if got := service[key]; len(got) != 1 || got[0] != want {
 			t.Errorf("%s = %q, want %q", key, got, want)
 		}
 	}
-	for _, gone := range []string{"User", "Group", "EnvironmentFile", "Environment"} {
+	for _, gone := range []string{"User", "Group", "EnvironmentFile", "Environment", "RuntimeDirectoryMode", "ExecStartPost"} {
 		if values, ok := service[gone]; ok {
-			t.Errorf("%s = %q, want none: DynamicUser= picks the user and the credentials come from LoadCredential=", gone, values)
+			t.Errorf("%s = %q, want none: DynamicUser= picks the user, the credentials come from LoadCredential= and the sockets from the socket units", gone, values)
+		}
+	}
+	for _, limit := range []string{"MemoryMax", "TasksMax", "CPUQuota"} {
+		if got := service[limit]; len(got) != 1 || got[0] == "" {
+			t.Errorf("%s = %q, want exactly one limit", limit, got)
 		}
 	}
 }
 
-func TestSystemdUnitServesTheSocketsToCaddy(t *testing.T) {
-	service := unitSettings(t, "Service")
-	runtime := service["RuntimeDirectory"]
-	if len(runtime) != 1 {
-		t.Fatalf("RuntimeDirectory = %q, want exactly one", runtime)
+func TestSystemdUnitTakesItsSocketsFromTheSocketUnits(t *testing.T) {
+	service := unitFile(t, serviceUnit)
+	if install, ok := service["Install"]; ok {
+		t.Errorf("[Install] = %q in %s, want none: only the socket units are enabled", install, serviceUnit)
 	}
-	dir := "/run/" + runtime[0]
 	cfg := config.Default()
-	for name, socket := range map[string]string{"webhook": cfg.WebhookListen, "ops": cfg.OpsListen} {
-		if filepath.Dir(socket) != dir {
-			t.Errorf("%s socket %s lies outside the runtime directory %s", name, socket, dir)
+	want := map[string]map[string]string{
+		"forgejo-claude-webhook.socket": {"ListenStream": cfg.WebhookListen, "FileDescriptorName": webhookFD, "SocketUser": "root", "SocketGroup": "http", "SocketMode": "0660", "Service": serviceUnit},
+		"forgejo-claude-ops.socket":     {"ListenStream": cfg.OpsListen, "FileDescriptorName": opsFD, "SocketUser": "root", "SocketGroup": "root", "SocketMode": "0600", "Service": serviceUnit},
+	}
+	sockets, err := filepath.Glob(filepath.Join(deployDir, "*.socket"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, path := range sockets {
+		sockets[i] = filepath.Base(path)
+	}
+	inherited := strings.Fields(strings.Join(service["Service"]["Sockets"], " "))
+	slices.Sort(sockets)
+	slices.Sort(inherited)
+	if len(sockets) != len(want) || !slices.Equal(inherited, sockets) {
+		t.Fatalf("Sockets= %q, socket units %q, want the service to inherit exactly %d socket units", inherited, sockets, len(want))
+	}
+	for name, settings := range want {
+		unit := unitFile(t, name)
+		for key, value := range settings {
+			if got := unit["Socket"][key]; len(got) != 1 || got[0] != value {
+				t.Errorf("%s: %s = %q, want %q", name, key, got, value)
+			}
 		}
-	}
-	if got := service["RuntimeDirectoryMode"]; len(got) != 1 || got[0] != "0750" {
-		t.Errorf("RuntimeDirectoryMode = %q, want 0750 so only the group http reaches the sockets", got)
-	}
-	if got, want := service["ExecStartPost"], "+/usr/bin/chgrp http "+dir; len(got) != 1 || got[0] != want {
-		t.Errorf("ExecStartPost = %q, want %q", got, want)
+		if got := unit["Install"]["WantedBy"]; len(got) != 1 || got[0] != "sockets.target" {
+			t.Errorf("%s: WantedBy = %q, want sockets.target", name, got)
+		}
 	}
 }
 

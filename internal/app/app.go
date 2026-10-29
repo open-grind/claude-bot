@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"time"
 
@@ -66,31 +67,31 @@ type listeners struct {
 }
 
 func Serve(ctx context.Context, cfg config.Config, log *slog.Logger, userAgent string) error {
-	webhook, err := listen(cfg.WebhookListen)
+	ln, err := open(cfg, os.Getenv)
 	if err != nil {
-		return fmt.Errorf("listen webhook: %w", err)
-	}
-	ops, err := listen(cfg.OpsListen)
-	if err != nil {
-		webhook.Close()
-		return fmt.Errorf("listen ops: %w", err)
+		return err
 	}
 	s, err := newServer(ctx, cfg, log, userAgent)
 	if err != nil {
-		webhook.Close()
-		ops.Close()
+		ln.webhook.Close()
+		ln.ops.Close()
 		return err
 	}
-	return s.run(ctx, listeners{webhook: webhook, ops: ops})
+	return s.run(ctx, ln)
 }
 
 func newServer(ctx context.Context, cfg config.Config, log *slog.Logger, userAgent string) (*server, error) {
 	client := forgejo.New(cfg.ForgejoURL, cfg.BotToken, userAgent)
-	bot, busy, err := probe(ctx, client)
-	if err != nil {
-		return nil, err
+	bot, busy := forgejo.User{}, busyFallback
+	if cfg.Smoke {
+		log.Warn("startup probe skipped for a smoke run: random in-memory credentials, no request to Forgejo or Anthropic, and no webhook can be signed, so no job runs")
+	} else {
+		var err error
+		if bot, busy, err = probe(ctx, client); err != nil {
+			return nil, err
+		}
+		log.Info("startup probe", "bot", bot.Login, "bot_id", bot.ID, "busy_reaction", busy)
 	}
-	log.Info("startup probe", "bot", bot.Login, "bot_id", bot.ID, "busy_reaction", busy)
 	q := queue.New(workers, queueSize, log)
 	api := agent.NewClient(cfg.AnthropicURL, cfg.AnthropicAPIKey)
 	uploads := workspace.NewRegistry(api)

@@ -1,0 +1,13 @@
+[Unit]
+Description=forgejo-claude health and metrics socket
+
+[Socket]
+ListenStream=/run/forgejo-claude-ops.sock
+FileDescriptorName=ops
+SocketUser=root
+SocketGroup=root
+SocketMode=0600
+Service=forgejo-claude.service
+
+[Install]
+WantedBy=sockets.target

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,14 +15,11 @@ import (
 	"git.opengrind.org/open-grind/claude-bot/internal/review"
 )
 
-var (
-	forgejoURL    = "https://git.opengrind.org"
-	webhookListen = "/run/forgejo-claude/http.sock"
-	opsListen     = "/run/forgejo-claude/metrics.sock"
-)
+var forgejoURL = "https://git.opengrind.org"
 
 const (
 	credentialsEnv      = "CREDENTIALS_DIRECTORY"
+	listenFDsEnv        = "LISTEN_FDS"
 	botTokenFile        = "bot-token"
 	anthropicAPIKeyFile = "anthropic-api-key"
 	webhookSecretFile   = "webhook-secret"
@@ -40,6 +38,7 @@ type Config struct {
 	AnthropicURL     string
 	ShutdownTimeout  time.Duration
 	ProgressInterval time.Duration
+	Smoke            bool
 }
 
 type Credentials struct {
@@ -63,8 +62,8 @@ type Budget struct {
 func Default() Config {
 	return Config{
 		ForgejoURL:       forgejoURL,
-		WebhookListen:    webhookListen,
-		OpsListen:        opsListen,
+		WebhookListen:    "/run/forgejo-claude.sock",
+		OpsListen:        "/run/forgejo-claude-ops.sock",
 		Memory:           claudebot.Memory,
 		Review:           Review{Lenses: review.Lenses(), ShardLines: 1500, MaxShards: 3, Parallel: 6},
 		Budget:           Budget{JobUSD: 25, DailyUSD: 150},
@@ -81,6 +80,16 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	cfg := Default()
 	cfg.Credentials = credentials
+	return cfg, nil
+}
+
+func Smoke(getenv func(string) string) (Config, error) {
+	if getenv(listenFDsEnv) != "" {
+		return Config{}, fmt.Errorf("%s is set: a smoke run never starts under socket activation", listenFDsEnv)
+	}
+	cfg := Default()
+	cfg.Credentials = Credentials{BotToken: rand.Text(), AnthropicAPIKey: rand.Text(), WebhookSecret: rand.Text() + rand.Text()}
+	cfg.Smoke = true
 	return cfg, nil
 }
 

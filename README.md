@@ -26,7 +26,7 @@ A later review re-checks the earlier requests of the bot, the requester and offi
 - `anthropic-api-key`
 - `webhook-secret`: the secret of the open-grind organization webhook on Issue and Pull request comments
 
-The bot serves `POST /webhook` on `/run/forgejo-claude/http.sock`, and `/healthz` and `/metrics` on `/run/forgejo-claude/metrics.sock`.
+The bot serves `POST /webhook` on `/run/forgejo-claude.sock`, and `/healthz` and `/metrics` on `/run/forgejo-claude-ops.sock`, which [the socket units](deploy/) hand it under systemd; otherwise it creates its own listeners.
 
 ### Memory
 
@@ -46,4 +46,6 @@ make integration  # end-to-end test against Forgejo 17 in Docker
 make release      # dist/forgejo-claude-linux-amd64 and -arm64
 ```
 
-Against a local Forgejo: set `CREDENTIALS_DIRECTORY` and override `forgejoURL`, `webhookListen` and `opsListen` in `internal/config` with `-ldflags -X`.
+Against a local Forgejo: set `CREDENTIALS_DIRECTORY`, override `forgejoURL` in `internal/config` with `-ldflags -X` and pick the listeners with `serve --webhook-socket <addr> --ops-socket <addr>` (a unix socket path or host:port).
+
+`serve --smoke` starts with random in-memory credentials, contacts neither Forgejo nor Anthropic and runs no jobs, for smoke tests.

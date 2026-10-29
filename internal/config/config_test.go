@@ -40,8 +40,8 @@ func TestDefaults(t *testing.T) {
 	cfg := Default()
 	want := Config{
 		ForgejoURL:       "https://git.opengrind.org",
-		WebhookListen:    "/run/forgejo-claude/http.sock",
-		OpsListen:        "/run/forgejo-claude/metrics.sock",
+		WebhookListen:    "/run/forgejo-claude.sock",
+		OpsListen:        "/run/forgejo-claude-ops.sock",
 		Memory:           claudebot.Memory,
 		Review:           Review{Lenses: []review.Lens{review.Correctness, review.Security, review.Conventions, review.Tests}, ShardLines: 1500, MaxShards: 3, Parallel: 6},
 		Budget:           Budget{JobUSD: 25, DailyUSD: 150},
@@ -140,6 +140,49 @@ func TestLoad(t *testing.T) {
 func TestLoadWithoutCredentialsDirectory(t *testing.T) {
 	cfg, err := Load(func(string) string { return "" })
 	if err == nil || !strings.HasPrefix(err.Error(), "CREDENTIALS_DIRECTORY is not set: ") || !reflect.DeepEqual(cfg, Config{}) {
+		t.Fatalf("cfg = %+v, err = %v", cfg, err)
+	}
+}
+
+func TestSmoke(t *testing.T) {
+	var read []string
+	getenv := func(name string) string {
+		read = append(read, name)
+		return map[string]string{credentialsEnv: credentialsDir(t, validFiles())}[name]
+	}
+	cfg, err := Smoke(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(read, []string{"LISTEN_FDS"}) {
+		t.Fatalf("read the environment variables %q, want only LISTEN_FDS", read)
+	}
+	again, err := Smoke(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, values := range map[string][2]string{
+		"bot token":      {cfg.BotToken, again.BotToken},
+		"API key":        {cfg.AnthropicAPIKey, again.AnthropicAPIKey},
+		"webhook secret": {cfg.WebhookSecret, again.WebhookSecret},
+	} {
+		if values[0] == "" || values[0] == values[1] || slices.Contains([]string{testToken, testKey, testSecret}, values[0]) {
+			t.Errorf("%s = %q, then %q; want a fresh random value each run", name, values[0], values[1])
+		}
+	}
+	if len(cfg.WebhookSecret) < minWebhookSecret {
+		t.Errorf("webhook secret is %d bytes, want at least %d", len(cfg.WebhookSecret), minWebhookSecret)
+	}
+	want := Default()
+	want.Credentials, want.Smoke = cfg.Credentials, true
+	if !reflect.DeepEqual(cfg, want) {
+		t.Fatalf("Smoke() =\n%+v\nwant the defaults with random credentials\n%+v", cfg, want)
+	}
+}
+
+func TestSmokeRefusesSocketActivation(t *testing.T) {
+	cfg, err := Smoke(func(name string) string { return map[string]string{"LISTEN_FDS": "2"}[name] })
+	if err == nil || err.Error() != "LISTEN_FDS is set: a smoke run never starts under socket activation" || !reflect.DeepEqual(cfg, Config{}) {
 		t.Fatalf("cfg = %+v, err = %v", cfg, err)
 	}
 }

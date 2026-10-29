@@ -1,0 +1,13 @@
+[Unit]
+Description=forgejo-claude webhook socket for Caddy
+
+[Socket]
+ListenStream=/run/forgejo-claude.sock
+FileDescriptorName=webhook
+SocketUser=root
+SocketGroup=http
+SocketMode=0660
+Service=forgejo-claude.service
+
+[Install]
+WantedBy=sockets.target

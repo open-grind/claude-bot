@@ -1,0 +1,22 @@
+# Svelte and TypeScript
+
+- Write `$derived.by(() => { ... })` inline for statement bodies and `$derived(expr)` for expressions; no helper that only feeds `$derived(fn())`.
+- No nested ternaries.
+- Put component constants right after `$props()`.
+- Don't flag the named-function effects in `ConversationMessages.svelte`; they are deliberate.
+- In `$effect`, read only intended dependencies and call loaders through `untrack`; a called function's reads before its first await are tracked.
+- Report child selection through a callback, not a write-only `$bindable`.
+- Add touch and wheel listeners that call preventDefault with `addEventListener`; Svelte 5 makes `ontouchstart` and `ontouchmove` passive.
+- Keep `{@attach}` expressions stable, never inline calls, because an attachment re-runs when its dependencies change.
+- Dedupe keyed `{#each}` data by id; duplicate keys throw in production too.
+- Look up props selected by data in `new Map(Object.entries(rest))`; the rest proxy reports prototype names as own properties.
+- Keep svelte at 5.57.0 or later while `experimental.async` is on, and don't rely on `await tick()` for same-frame DOM work.
+- In `afterNavigate`, return on `type === "enter"` before reading `from`, which is null in SPA mode.
+- Close the dialog in every bits-ui `AlertDialog.Action` onclick; v2 doesn't.
+- Never write `document.body.style.pointerEvents`; context menus use the refcounted `data-context-menu-open` attribute.
+- svelte-sonner's `toast.dismiss(id)` also fires `onDismiss`; tell it apart from a user swipe.
+- Model alternative shapes as discriminated unions, not optional fields.
+- Compare literals with `===`; ts-reset makes `includes("literal")` accept any string.
+- Don't ask for braces on single-statement guards, or for `??` in query builders, where `x || undefined` omits false.
+- Read `preferencesSnapshot()` fields through a `$derived` before branching in an effect that owns a subscription; every write replaces the snapshot.
+- Never swap `Command.Item`s in one group with `{#if}/{:else}`; keep one mounted item driven by deriveds.

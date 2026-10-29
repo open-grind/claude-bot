@@ -232,9 +232,9 @@ func TestLensReviewOfOneShard(t *testing.T) {
 	if result.Review == nil || !reflect.DeepEqual(*result.Review, reviewPosted) || result.Body != reviewEverything {
 		t.Fatalf("review = %+v\nbody =\n%s", result.Review, result.Body)
 	}
-	footer := regexp.MustCompile(`^<sub>claude-opus-5-5 · 36,900 input · 2,300 output · 18,000 cached · container ~\d+s · 4 reviewers · ~\$0\.15</sub>$`)
-	if !footer.MatchString(result.Footer) {
-		t.Fatalf("footer = %q, want four reviewers and the synthesis summed, without a shard count", result.Footer)
+	footer := regexp.MustCompile(`^<sub>claude-opus-5-5 · 36,900 input · 2,300 output · 18,000 cached · container ~\d+s · 4 reviewers</sub>$`)
+	if cost := fmt.Sprintf("%.2f", result.Spent.Cost().USD); !footer.MatchString(result.Footer) || cost != "0.15" {
+		t.Fatalf("footer = %q, cost $%s, want four reviewers and the synthesis summed, without a shard count", result.Footer, cost)
 	}
 
 	requests := fx.unitRequests(t)
@@ -312,7 +312,7 @@ func TestLensReviewOfManyShards(t *testing.T) {
 	if got := fx.srv.MaxInFlight(); got != 3 {
 		t.Fatalf("max concurrent requests = %d, want review.parallel 3", got)
 	}
-	if !strings.Contains(result.Footer, " · 2 shards · 8 reviewers · ") {
+	if !strings.HasSuffix(result.Footer, " · 2 shards · 8 reviewers</sub>") {
 		t.Fatalf("footer = %q", result.Footer)
 	}
 
@@ -408,7 +408,7 @@ func TestLensReviewWithoutSynthesisPostsEveryReviewersFindings(t *testing.T) {
 	if result.Body != want || result.Review != nil {
 		t.Fatalf("body =\n%s\nwant\n%s", result.Body, want)
 	}
-	if !strings.Contains(result.Footer, " · 4 reviewers · ") {
+	if !strings.HasSuffix(result.Footer, " · 4 reviewers</sub>") {
 		t.Fatalf("footer = %q", result.Footer)
 	}
 }
@@ -531,7 +531,7 @@ func TestLensReviewKeepsFindingsWhenTheJobStops(t *testing.T) {
 					t.Fatalf("comments = %d, result =\n%s\nwant\n%s", len(f.posted), f.posted[len(f.posted)-1], want)
 				}
 				final := f.edits[len(f.edits)-1]
-				if !strings.HasPrefix(final, "✅ Completed in ") || !strings.Contains(final, tt.line) || !strings.Contains(final, " · 2 shards · 8 reviewers · ") {
+				if !strings.HasPrefix(final, "✅ Completed in ") || !strings.Contains(final, tt.line) || !strings.HasSuffix(final, " · 2 shards · 8 reviewers</sub>") {
 					t.Fatalf("progress =\n%s\nwant %q and the reviewer count", final, tt.line)
 				}
 				if got := logs.String(); !strings.Contains(got, `"msg":"review interrupted; posting the shard findings unverified"`) {

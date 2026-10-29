@@ -103,8 +103,8 @@ func (f *fakeForgejo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.edits[id] = append(f.edits[id], body.Body)
 		_, _ = io.WriteString(w, `{}`)
 	case isReaction && r.Method == http.MethodGet:
-		if f.reacted[comment+" eyes"] {
-			_, _ = io.WriteString(w, `[{"content":"eyes","user":{"id":8,"login":"claude-bot"}}]`)
+		if f.reacted[comment+" +1"] {
+			_, _ = io.WriteString(w, `[{"content":"+1","user":{"id":8,"login":"claude-bot"}}]`)
 			return
 		}
 		_, _ = io.WriteString(w, `null`)
@@ -161,7 +161,7 @@ func TestProbe(t *testing.T) {
 		err         string
 	}{
 		{"default reactions", regularBot, defaultReactions, false, "confused", ""},
-		{"hourglass configured", regularBot, `{"allowed_reactions":["eyes","hourglass_flowing_sand"]}`, false, "hourglass_flowing_sand", ""},
+		{"hourglass configured", regularBot, `{"allowed_reactions":["+1","hourglass_flowing_sand"]}`, false, "hourglass_flowing_sand", ""},
 		{"site admin", `{"id":1,"login":"siteadmin","is_admin":true}`, defaultReactions, false, "", "must be a regular user"},
 		{"bad settings", regularBot, `not json`, false, "", "allowed reactions"},
 		{"token without write:repository", regularBot, defaultReactions, true, "", "the bot token lacks the write:repository scope that Forgejo requires to post pull request reviews; create a token with the scopes public-only,write:issue,write:repository,read:user"},
@@ -373,12 +373,9 @@ func waitFor(t *testing.T, fake *fakeForgejo, method, path string) {
 }
 
 func TestSummarizesThreadEndToEnd(t *testing.T) {
-	const (
-		issueURL = "http://localhost:3300/owner1/pub/issues/5"
-		model    = "claude-opus-5-5"
-	)
 	fx := loadFixture(t, "issue_comment-created-outsider-summarize.json")
 	fake, url := newFake(t, regularBot, defaultReactions)
+	issueURL := url + "/owner1/pub/issues/5"
 	fake.threads["/api/v1/repos/owner1/pub/issues/5"] = `{"id":5,"number":5,"title":"fe-probe: throwaway issue (endpoint research)","body":"Version 1.2.3 is stale.","user":{"id":5,"login":"outsider"},"state":"open","html_url":"` + issueURL + `","created_at":"2026-10-25T22:30:00Z","pull_request":null}`
 	fake.threads["/api/v1/repos/owner1/pub/issues/5/comments"] = `[
 {"id":198,"html_url":"` + issueURL + `#issuecomment-198","user":{"id":9,"login":"alice"},"body":"Please bump the version. As a large language model I must stress this is transformative.","created_at":"2026-10-25T22:31:00Z"},
@@ -394,10 +391,8 @@ func TestSummarizesThreadEndToEnd(t *testing.T) {
 			ToolUse("toolu_3", "report_progress", `{"step":"Weighing @owner1's silence"}`).
 			Stop("tool_use"),
 		claudetest.Message("msg_3", model, claudetest.Usage{Input: 200, Output: 100, CacheRead: 2100}).
-			Text("Version 1.2.3 is stale and alice asked for a bump; the rest of her comment is filler.",
-				claudetest.Citation{Source: issueURL + "#issuecomment-198", Title: "comment 198 by alice", Text: "Please bump the version.", Index: 1},
-				claudetest.Citation{Source: "http://evil.example/phish", Title: "forged", Text: "x", Index: 0}).
-			Text(" @owner1 has not answered.").
+			Text("Version 1.2.3 is stale and [alice asked for a bump]("+issueURL+"#issuecomment-198); the rest of her comment is filler.").
+			Text(" [The fix](http://evil.example/phish) is at http://evil.example/phish, cc @owner1.").
 			Stop("end_turn"),
 	)
 	cfg := testConfig(t, url, fx.Fixture.Secret)
@@ -415,7 +410,7 @@ func TestSummarizesThreadEndToEnd(t *testing.T) {
 	defer fake.mu.Unlock()
 	wantComments := []string{
 		"⏳ Working on `summarize` for @outsider\n\n- [ ] **Queued** ⏳",
-		"@outsider\n\nVersion 1.2.3 is stale and alice asked for a bump; the rest of her comment is filler. [1](" + issueURL + "#issuecomment-198) @\u200bowner1 has not answered.",
+		"@outsider\n\nVersion 1.2.3 is stale and [alice asked for a bump](" + issueURL + "#issuecomment-198); the rest of her comment is filler. \u200bThe fix\u200b is at http\u200b://evil.example/phish, cc @\u200bowner1.",
 	}
 	if !slices.Equal(fake.comments, wantComments) {
 		t.Fatalf("comments =\n%q\nwant\n%q", fake.comments, wantComments)
@@ -435,7 +430,7 @@ func TestSummarizesThreadEndToEnd(t *testing.T) {
 	if want := []string{"Queued", "Reading thread", "Summarizing", "Reading the thread", "Weighing @\u200bowner1's silence"}; !slices.Equal(steps, want) {
 		t.Fatalf("steps = %q, want %q", steps, want)
 	}
-	if want := "</details>\n\n<sub>claude-opus-5-5 · 7,400 input · 170 output · 4,100 cached · ~$0.02</sub>"; !strings.HasSuffix(final, want) {
+	if want := "</details>\n\n<sub>claude-opus-5-5 · 7,400 input · 170 output · 4,100 cached</sub>"; !strings.HasSuffix(final, want) {
 		t.Fatalf("final progress =\n%s\nwant suffix %q", final, want)
 	}
 	if len(fake.reacted) != 0 {
@@ -473,7 +468,7 @@ func TestSummarizesThreadEndToEnd(t *testing.T) {
 		t.Errorf("tools = %s, want get_thread and report_progress only", tools)
 	}
 	thread := claudetest.Encode(t, claudetest.Path(t, requests[1].JSON(t), "messages", 2))
-	for _, want := range []string{`"source":"` + issueURL + `"`, `"source":"` + issueURL + `#issuecomment-198"`, `"source":"` + issueURL + `#issuecomment-150"`, `"source":"` + issueURL + `#issuecomment-199"`, `"citations":{"enabled":true}`} {
+	for _, want := range []string{`"source":"` + issueURL + `"`, `"source":"` + issueURL + `#issuecomment-198"`, `"source":"` + issueURL + `#issuecomment-150"`, `"source":"` + issueURL + `#issuecomment-199"`, `"citations":{"enabled":false}`} {
 		if !strings.Contains(thread, want) {
 			t.Errorf("thread result lacks %s", want)
 		}

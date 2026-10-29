@@ -83,13 +83,7 @@ func answer(blocks []anthropic.BetaContentBlockUnion) []Passage {
 		if b.Type != "text" {
 			continue
 		}
-		p := Passage{Text: b.Text}
-		for _, c := range b.Citations {
-			if c.Type == "search_result_location" {
-				p.Sources = append(p.Sources, c.Source)
-			}
-		}
-		out = append(out, p)
+		out = append(out, Passage{Text: b.Text})
 	}
 	return out
 }

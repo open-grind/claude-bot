@@ -21,7 +21,7 @@ func TestFooter(t *testing.T) {
 				r.AddTokens("claude-opus-5-5", usage.Tokens{Input: 23_456, Output: 4_567, CacheWrite: 2_000, CacheRead: 98_000})
 				return r
 			},
-			"<sub>claude-opus-5-5 · 123,456 input · 4,567 output · 98,000 cached · ~$0.21</sub>",
+			"<sub>claude-opus-5-5 · 123,456 input · 4,567 output · 98,000 cached</sub>",
 		},
 		{
 			"design example with containers and shards",
@@ -34,7 +34,7 @@ func TestFooter(t *testing.T) {
 				r.Shards, r.Reviewers = 4, 4
 				return r
 			},
-			"<sub>claude-opus-5-5 · 123,456 input · 4,567 output · 98,000 cached · container ~3m 12s · 4 shards · ~$0.22</sub>",
+			"<sub>claude-opus-5-5 · 123,456 input · 4,567 output · 98,000 cached · container ~3m 12s · 4 shards</sub>",
 		},
 		{
 			"lenses on a single shard",
@@ -44,7 +44,7 @@ func TestFooter(t *testing.T) {
 				r.Shards, r.Reviewers = 1, 4
 				return r
 			},
-			"<sub>claude-opus-5-5 · 1,200 input · 300 output · 4 reviewers · ~$0.01</sub>",
+			"<sub>claude-opus-5-5 · 1,200 input · 300 output · 4 reviewers</sub>",
 		},
 		{
 			"lenses on several shards",
@@ -54,7 +54,7 @@ func TestFooter(t *testing.T) {
 				r.Shards, r.Reviewers = 3, 12
 				return r
 			},
-			"<sub>claude-opus-5-5 · 1,200 input · 300 output · 3 shards · 12 reviewers · ~$0.01</sub>",
+			"<sub>claude-opus-5-5 · 1,200 input · 300 output · 3 shards · 12 reviewers</sub>",
 		},
 		{
 			"a single lens on a single shard",
@@ -64,7 +64,7 @@ func TestFooter(t *testing.T) {
 				r.Shards, r.Reviewers = 1, 1
 				return r
 			},
-			"<sub>claude-opus-5-5 · 1,200 input · 300 output · ~$0.01</sub>",
+			"<sub>claude-opus-5-5 · 1,200 input · 300 output</sub>",
 		},
 		{
 			"container without shards",
@@ -74,7 +74,7 @@ func TestFooter(t *testing.T) {
 				r.AddContainerTime("container_a", 45*time.Second)
 				return r
 			},
-			"<sub>claude-opus-5-5 · 1,200 input · 300 output · container ~45s · ~$0.01</sub>",
+			"<sub>claude-opus-5-5 · 1,200 input · 300 output · container ~45s</sub>",
 		},
 		{
 			"absent parts omitted",
@@ -83,16 +83,7 @@ func TestFooter(t *testing.T) {
 				r.AddTokens("claude-opus-5-5", usage.Tokens{Input: 1_200, Output: 300})
 				return r
 			},
-			"<sub>claude-opus-5-5 · 1,200 input · 300 output · ~$0.01</sub>",
-		},
-		{
-			"tiny cost",
-			func() usage.Report {
-				var r usage.Report
-				r.AddTokens("claude-opus-5-5", usage.Tokens{Input: 10, Output: 1})
-				return r
-			},
-			"<sub>claude-opus-5-5 · 10 input · 1 output · <$0.01</sub>",
+			"<sub>claude-opus-5-5 · 1,200 input · 300 output</sub>",
 		},
 		{
 			"fallback model",
@@ -102,16 +93,16 @@ func TestFooter(t *testing.T) {
 				r.AddTokens("claude-opus-4-8", usage.Tokens{Input: 1_000_000, Output: 100_000})
 				return r
 			},
-			"<sub>claude-opus-5-5, claude-opus-4-8 · 3,000,000 input · 100,000 output · ~$15.50</sub>",
+			"<sub>claude-opus-5-5, claude-opus-4-8 · 3,000,000 input · 100,000 output</sub>",
 		},
 		{
-			"unknown model flagged",
+			"unpriced model",
 			func() usage.Report {
 				var r usage.Report
 				r.AddTokens("claude-next-9", usage.Tokens{Input: 1_000_000})
 				return r
 			},
-			"<sub>claude-next-9 · 1,000,000 input · 0 output · ~$4.00 (claude-next-9 priced as claude-opus-5-5)</sub>",
+			"<sub>claude-next-9 · 1,000,000 input · 0 output</sub>",
 		},
 	}
 	for _, tt := range tests {

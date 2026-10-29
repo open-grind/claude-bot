@@ -69,7 +69,7 @@ func TestJobBudgetStopsTheJob(t *testing.T) {
 			t.Fatalf("Run took %v, want the job stopped by the turn that crossed $15", elapsed)
 		}
 		checkTwoComments(t, f, j, "❌ Failed: job budget of $15.00 reached\n\n", "@maint\n\n❌ `review` failed: job budget of $15.00 reached")
-		if final := f.thread(3)[0].body; !strings.HasSuffix(final, "</details>\n\n<sub>claude-opus-5-5 · 0 input · 900,000 output · ~$18.00</sub>") {
+		if final := f.thread(3)[0].body; !strings.HasSuffix(final, "</details>\n\n<sub>claude-opus-5-5 · 0 input · 900,000 output</sub>") {
 			t.Fatalf("progress comment = %q, want the footer to show the full $18 spent", final)
 		}
 		if got := m.recorded(); !slices.Equal(got, []string{"review budget"}) {
@@ -215,7 +215,7 @@ func TestPanickingHandlerFailsTheJobAndTheWorkerSurvives(t *testing.T) {
 		synctest.Wait()
 		checkTwoComments(t, f, broken, "❌ Failed: internal error\n\n", "@maint\n\n❌ `review` failed: internal error")
 		checkTwoComments(t, f, next, "✅ Completed in 0s", "@maint\n\n`ask` is not implemented yet.")
-		if final := f.thread(3)[0].body; !strings.HasSuffix(final, "<sub>claude-opus-5-5 · 0 input · 25,000 output · ~$0.50</sub>") {
+		if final := f.thread(3)[0].body; !strings.HasSuffix(final, "<sub>claude-opus-5-5 · 0 input · 25,000 output</sub>") {
 			t.Fatalf("progress comment = %q, want the usage spent before the panic", final)
 		}
 		if got := m.recorded(); !slices.Equal(got, []string{"review failed", "ask completed"}) {

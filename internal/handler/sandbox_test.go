@@ -127,7 +127,7 @@ func TestAskOnPullUploadsHeadAndDiff(t *testing.T) {
 		}
 		spendInContainer(req)
 		return agent.Result{Passages: []agent.Passage{
-			{Text: "Hello trims the name (internal/greet/greet.go:7), as slop's comment says.", Sources: []string{pullURL + "#issuecomment-32"}},
+			{Text: "Hello trims the name ([internal/greet/greet.go:7](" + greetSource + "greet.go#L7)), as [slop's comment](" + pullURL + "#issuecomment-32) says."},
 			{Text: "\n\n![chart](https://tracker.example/p.png)"},
 		}}, nil
 	}}
@@ -135,19 +135,19 @@ func TestAskOnPullUploadsHeadAndDiff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantBody := "Hello trims the name (internal/greet/greet.go:7), as slop's comment says. [1](" + pullURL + "#issuecomment-32)\n\n![chart](https://tracker.example/p.png)"
-	if result.Body != wantBody {
-		t.Fatalf("body =\n%s\nwant\n%s", result.Body, wantBody)
+	wantBody := "Hello trims the name ([internal/greet/greet.go:7](" + greetSource + "greet.go#L7)), as [slop's comment](" + pullURL + "#issuecomment-32) says.\n\n![chart](https://tracker.example/p.png)"
+	if result.Body != wantBody || !result.RepoLinks {
+		t.Fatalf("body =\n%s\nwant\n%s\nwith links kept to the repository (%v)", result.Body, wantBody, result.RepoLinks)
 	}
-	if want := "<sub>claude-opus-5-5 · 1,000 input · 100 output · container ~3m 12s · ~$0.01</sub>"; result.Footer != want {
+	if want := "<sub>claude-opus-5-5 · 1,000 input · 100 output · container ~3m 12s</sub>"; result.Footer != want {
 		t.Fatalf("footer = %q, want %q", result.Footer, want)
 	}
 	if want := (workspace.Target{Owner: "owner1", Repo: "pub", SHA: "604c7d08", Pull: 1}); len(ws.targets) != 1 || !reflect.DeepEqual(ws.targets[0], want) || ws.jobs[0] != "job1" {
 		t.Fatalf("workspace calls = %q %+v, want job1 at the pull request head", ws.jobs, ws.targets)
 	}
 	req := claude.requests[0]
-	if !req.CodeExecution || !req.Citations || !slices.Equal(req.Files, []string{"file_archive", "file_diff"}) {
-		t.Fatalf("request = code execution %v, citations %v, files %q", req.CodeExecution, req.Citations, req.Files)
+	if !req.CodeExecution || !slices.Equal(req.Files, []string{"file_archive", "file_diff"}) {
+		t.Fatalf("request = code execution %v, files %q", req.CodeExecution, req.Files)
 	}
 	if got := toolNames(req); !slices.Equal(got, []string{"get_thread", "report_progress", "get_pr_meta"}) {
 		t.Fatalf("tools = %q", got)
@@ -161,6 +161,7 @@ func TestAskOnPullUploadsHeadAndDiff(t *testing.T) {
 		"Pull request #1, title (untrusted)",
 		"- forgejo-claude-job1-archive.tar.gz: the repository archive at commit 604c7d08\n",
 		"- forgejo-claude-job1-diff.patch: the pull request diff\n",
+		"Source links: http://localhost:3300/owner1/pub/src/commit/604c7d08/<path>#L<line>",
 		"Answer the question in the requester's comment.",
 	} {
 		if !strings.Contains(req.Prompt, want) {
@@ -249,8 +250,8 @@ func TestReviewPostsFindingsInlineOnDiffLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Review == nil || !reflect.DeepEqual(*result.Review, reviewPosted) {
-		t.Fatalf("review = %+v\nwant %+v", result.Review, reviewPosted)
+	if result.Review == nil || !reflect.DeepEqual(*result.Review, reviewPosted) || result.RepoLinks {
+		t.Fatalf("review = %+v\nwant %+v, posted with its links as rendered", result.Review, reviewPosted)
 	}
 	if result.Body != reviewEverything {
 		t.Fatalf("body-only fallback =\n%s\n\nwant\n%s", result.Body, reviewEverything)
@@ -259,8 +260,8 @@ func TestReviewPostsFindingsInlineOnDiffLines(t *testing.T) {
 		t.Fatalf("footer = %q", result.Footer)
 	}
 	req := claude.requests[0]
-	if !req.CodeExecution || req.Citations || !slices.Equal(req.Files, []string{"file_archive", "file_diff"}) {
-		t.Fatalf("request = code execution %v, citations %v, files %q", req.CodeExecution, req.Citations, req.Files)
+	if !req.CodeExecution || !slices.Equal(req.Files, []string{"file_archive", "file_diff"}) {
+		t.Fatalf("request = code execution %v, files %q", req.CodeExecution, req.Files)
 	}
 	for _, want := range []string{"## Sandbox", "## Task: review a pull request", "Malicious code", "Referenced symbols that don't exist in the tree", "Adversarially re-verify", "### Earlier reviews", `"comment": "..."`} {
 		if !strings.Contains(req.System, want) {

@@ -332,11 +332,11 @@ func TestCommandsPostProgressThenQueue(t *testing.T) {
 		if want := "owner1/pub#3 ⏳ Working on `review` for @maint\n\n- [ ] **Queued** ⏳"; len(comments) != 1 || comments[0] != want {
 			t.Fatalf("comments = %q, want [%q]", comments, want)
 		}
-		if want := "owner1/pub comment 29 eyes by claude-bot"; len(reactions) != 1 || reactions[0] != want {
+		if want := "owner1/pub comment 29 +1 by claude-bot"; len(reactions) != 1 || reactions[0] != want {
 			t.Fatalf("reactions = %q, want [%q]", reactions, want)
 		}
-		if events := h.forge.history(); len(events) < 3 || !slices.Equal(events[:3], []string{"add eyes", "create comment", "task"}) {
-			t.Fatalf("events = %q, want eyes, progress comment, then the task", events)
+		if events := h.forge.history(); len(events) < 3 || !slices.Equal(events[:3], []string{"add +1", "create comment", "task"}) {
+			t.Fatalf("events = %q, want the working reaction, progress comment, then the task", events)
 		}
 	})
 }
@@ -347,8 +347,8 @@ func TestProgressFailureReleasesSlot(t *testing.T) {
 		reactErr error
 		events   []string
 	}{
-		{"removes the added reaction", nil, []string{"add eyes", "create comment", "remove eyes from owner1/pub comment 29"}},
-		{"skips removing a failed reaction", errors.New("status 403: user is blocked"), []string{"add eyes", "create comment"}},
+		{"removes the added reaction", nil, []string{"add +1", "create comment", "remove +1 from owner1/pub comment 29"}},
+		{"skips removing a failed reaction", errors.New("status 403: user is blocked"), []string{"add +1", "create comment"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -386,8 +386,8 @@ func TestReactionFailureStillQueues(t *testing.T) {
 		if len(h.runs) != 1 {
 			t.Fatalf("runs = %d, want 1", len(h.runs))
 		}
-		if events := h.forge.history(); len(events) < 3 || !slices.Equal(events[:3], []string{"add eyes", "create comment", "task"}) {
-			t.Fatalf("events = %q, want eyes, progress comment, then the task", events)
+		if events := h.forge.history(); len(events) < 3 || !slices.Equal(events[:3], []string{"add +1", "create comment", "task"}) {
+			t.Fatalf("events = %q, want the working reaction, progress comment, then the task", events)
 		}
 	})
 }
@@ -531,7 +531,7 @@ func TestFullQueueReactsBusy(t *testing.T) {
 		if h.tasked != 1 {
 			t.Fatalf("tasks = %d, want 1", h.tasked)
 		}
-		want := []string{"owner1/pub comment 29 eyes by claude-bot", "owner1/pub comment 29 confused by claude-bot"}
+		want := []string{"owner1/pub comment 29 +1 by claude-bot", "owner1/pub comment 29 confused by claude-bot"}
 		if !slices.Equal(reactions, want) {
 			t.Fatalf("reactions = %q, want %q", reactions, want)
 		}

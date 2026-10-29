@@ -331,7 +331,7 @@ func checkTwoComments(t *testing.T, f *fakeForge, j Job, progressPrefix, result 
 	}
 	requests := f.log()
 	for _, r := range requests {
-		if strings.HasPrefix(r, "DELETE ") && !strings.HasSuffix(r, "/reactions eyes") {
+		if strings.HasPrefix(r, "DELETE ") && !strings.HasSuffix(r, "/reactions +1") {
 			t.Fatalf("unexpected DELETE: %q", r)
 		}
 	}
@@ -343,14 +343,14 @@ func checkTwoComments(t *testing.T, f *fakeForge, j Job, progressPrefix, result 
 		}
 	}
 	release := slices.Index(requests, "RELEASE uploads of "+j.ID)
-	unreact := slices.Index(requests, fmt.Sprintf("DELETE /repos/owner1/pub/issues/comments/%d/reactions eyes", j.CommentID))
+	unreact := slices.Index(requests, fmt.Sprintf("DELETE /repos/owner1/pub/issues/comments/%d/reactions +1", j.CommentID))
 	if len(posts) != 2 || release < posts[1] || unreact < release {
-		t.Fatalf("want progress post, result post, upload release, then eyes removal: %q", requests)
+		t.Fatalf("want progress post, result post, upload release, then the working reaction removal: %q", requests)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.reactions[j.CommentID] {
-		t.Fatal("eyes reaction was not removed")
+		t.Fatal("working reaction was not removed")
 	}
 }
 
@@ -382,13 +382,31 @@ func TestRunAppendsFooter(t *testing.T) {
 			return Result{Body: "No issues found."}, nil
 		}), j).Run(context.Background())
 		thread := f.thread(3)
-		if want := "</details>\n\n<sub>claude-opus-5-5 · 1,200 input · 150 output · ~$0.01</sub>"; !strings.HasPrefix(thread[0].body, "✅ Completed in 1m 3s") || !strings.HasSuffix(thread[0].body, want) {
+		if want := "</details>\n\n<sub>claude-opus-5-5 · 1,200 input · 150 output</sub>"; !strings.HasPrefix(thread[0].body, "✅ Completed in 1m 3s") || !strings.HasSuffix(thread[0].body, want) {
 			t.Fatalf("progress comment = %q", thread[0].body)
 		}
 		if thread[1].body != "@maint\n\nNo issues found." {
 			t.Fatalf("result = %q", thread[1].body)
 		}
 	})
+}
+
+func TestRunKeepsOnlyRepositoryLinksWhenAsked(t *testing.T) {
+	const body = "[forged](http://evil.example/phish) and [asked](https://git.example/OWNER1/pub/issues/3#issuecomment-29)"
+	for _, scoped := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			f := newFake(29)
+			j := testJob(3, 29, command.Ask)
+			newRunner(t, f, handler(func(context.Context, *progress.Tracker) (Result, error) {
+				return Result{Body: body, RepoLinks: scoped}, nil
+			}), j, func(o *Options) { o.Site = "https://git.example" }).Run(context.Background())
+			want := "@maint\n\n" + body
+			if scoped {
+				want = "@maint\n\n\u200bforged\u200b and [asked](https://git.example/OWNER1/pub/issues/3#issuecomment-29)"
+			}
+			checkTwoComments(t, f, j, "✅ Completed in 0s", want)
+		})
+	}
 }
 
 func TestRunHandlerErrorIsSanitized(t *testing.T) {
@@ -403,7 +421,7 @@ func TestRunHandlerErrorIsSanitized(t *testing.T) {
 		reason := "POST &lt;url&gt;: 400 Bad Request (Request-ID: req_1)"
 		checkTwoComments(t, f, j, "❌ Failed: "+reason+"\n\n", "@maint\n\n❌ `ask` failed: "+reason)
 		final := f.thread(3)[0].body
-		if !strings.Contains(final, "- [ ] Asking Claude · 0s\n</details>\n\n<sub>claude-opus-5-5 · 412 input · 0 output · <$0.01</sub>") {
+		if !strings.Contains(final, "- [ ] Asking Claude · 0s\n</details>\n\n<sub>claude-opus-5-5 · 412 input · 0 output</sub>") {
 			t.Fatalf("progress comment = %q", final)
 		}
 	})
@@ -480,7 +498,7 @@ func TestFinalizeIsBounded(t *testing.T) {
 			t.Fatalf("Run took %v, want the %v result comment bound", elapsed, resultTimeout)
 		}
 		requests := f.log()
-		if last := requests[len(requests)-1]; last != "DELETE /repos/owner1/pub/issues/comments/29/reactions eyes" {
+		if last := requests[len(requests)-1]; last != "DELETE /repos/owner1/pub/issues/comments/29/reactions +1" {
 			t.Fatalf("last request = %q, want the reaction removal attempt", last)
 		}
 	})
@@ -503,7 +521,7 @@ func TestHungProgressEditDoesNotStarveResult(t *testing.T) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if f.reactions[29] {
-			t.Fatal("eyes reaction was not removed")
+			t.Fatal("working reaction was not removed")
 		}
 	})
 }
@@ -573,7 +591,7 @@ func TestResultAfterTheJobContextEndsIsPosted(t *testing.T) {
 					return Result{Body: "Not re-verified: " + Interruption(ctx) + "."}, nil
 				}), j).Run(ctx)
 				checkTwoComments(t, f, j, "✅ Completed in ", "@maint\n\nNot re-verified: "+tt.why+".")
-				if final := f.thread(3)[0].body; !strings.HasSuffix(final, "</details>\n\n<sub>claude-opus-5-5 · 1,000 input · 0 output · <$0.01</sub>") {
+				if final := f.thread(3)[0].body; !strings.HasSuffix(final, "</details>\n\n<sub>claude-opus-5-5 · 1,000 input · 0 output</sub>") {
 					t.Fatalf("progress comment = %q", final)
 				}
 			})
@@ -728,7 +746,7 @@ func TestUploadReleaseFailureStillRemovesReaction(t *testing.T) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		if f.reactions[29] {
-			t.Fatal("eyes reaction was not removed after a failed upload release")
+			t.Fatal("working reaction was not removed after a failed upload release")
 		}
 	})
 }
@@ -761,7 +779,7 @@ func TestPanicInFinalizationRunsTheRemainingStepsAndKeepsTheWorkerServing(t *tes
 		reacting := f.reactions[first.CommentID]
 		f.mu.Unlock()
 		if reacting {
-			t.Fatal("eyes reaction was not removed after the panic in the progress step")
+			t.Fatal("working reaction was not removed after the panic in the progress step")
 		}
 		if !slices.Contains(f.log(), "RELEASE uploads of job1") {
 			t.Fatalf("requests = %q, want the uploads released after the panic in the progress step", f.log())
@@ -854,9 +872,9 @@ func TestRunPostsAReviewInsteadOfAResultComment(t *testing.T) {
 		progressPost := slices.Index(requests, "POST /repos/owner1/pub/issues/3/comments")
 		review := slices.Index(requests, reviewRequest(3))
 		release := slices.Index(requests, "RELEASE uploads of job1")
-		unreact := slices.Index(requests, "DELETE /repos/owner1/pub/issues/comments/29/reactions eyes")
+		unreact := slices.Index(requests, "DELETE /repos/owner1/pub/issues/comments/29/reactions +1")
 		if progressPost < 0 || review < progressPost || release < review || unreact < release {
-			t.Fatalf("want the progress post, the review, the upload release, then the eyes removal: %q", requests)
+			t.Fatalf("want the progress post, the review, the upload release, then the working reaction removal: %q", requests)
 		}
 		if line := logLine(logs.String(), `"msg":"job finished"`); !strings.Contains(line, `"result_comment":0`) || !strings.Contains(line, `"review":91`) {
 			t.Fatalf("finish log = %s", line)

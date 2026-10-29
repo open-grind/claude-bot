@@ -323,9 +323,9 @@ func TestShardedReview(t *testing.T) {
 	if !alone.Load() {
 		t.Fatal("another shard started before the first shard's first response began, so it could not read the cached prefix")
 	}
-	footer := regexp.MustCompile(`^<sub>claude-opus-5-5 · 30,700 input · 1,900 output · 15,000 cached · container ~\d+s · 3 shards · ~\$0\.12</sub>$`)
-	if !footer.MatchString(result.Footer) {
-		t.Fatalf("footer = %q, want summed tokens, 3 shards and three containers billed at their 5-minute minimum", result.Footer)
+	footer := regexp.MustCompile(`^<sub>claude-opus-5-5 · 30,700 input · 1,900 output · 15,000 cached · container ~\d+s · 3 shards</sub>$`)
+	if cost := fmt.Sprintf("%.2f", result.Spent.Cost().USD); !footer.MatchString(result.Footer) || cost != "0.12" {
+		t.Fatalf("footer = %q, cost $%s, want summed tokens, 3 shards and three containers billed at their 5-minute minimum", result.Footer, cost)
 	}
 	if !overlapped.Load() {
 		t.Fatal("the progress comment never showed two shards running at once")
@@ -596,7 +596,7 @@ func TestShardedReviewWithoutSynthesis(t *testing.T) {
 			if result.Body != want || result.Review != nil {
 				t.Fatalf("body =\n%s\nwant\n%s", result.Body, want)
 			}
-			if !strings.Contains(result.Footer, " · 3 shards · ") {
+			if !strings.HasSuffix(result.Footer, " · 3 shards</sub>") {
 				t.Fatalf("footer = %q", result.Footer)
 			}
 		})

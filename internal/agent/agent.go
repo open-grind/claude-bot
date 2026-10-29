@@ -53,7 +53,6 @@ type Request struct {
 	Container     string
 	Tools         []Tool
 	CodeExecution bool
-	Citations     bool
 	OnStart       func()
 	OnTurn        func(Turn)
 }
@@ -73,8 +72,7 @@ type Turn struct {
 }
 
 type Passage struct {
-	Text    string
-	Sources []string
+	Text string
 }
 
 type Result struct {

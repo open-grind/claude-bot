@@ -49,7 +49,7 @@ func TestDailyBudgetRefusesJobsWithoutConsumingQuota(t *testing.T) {
 		if len(comments) != 2 || comments[0] != "owner1/pub#3 @maint\n\n"+command.HelpText("claude") {
 			t.Fatalf("comments = %q, want the help reply and one progress comment", comments)
 		}
-		if want := []string{"owner1/pub comment 29 confused by claude-bot", "owner1/pub comment 29 eyes by claude-bot"}; !slices.Equal(reactions, want) {
+		if want := []string{"owner1/pub comment 29 confused by claude-bot", "owner1/pub comment 29 +1 by claude-bot"}; !slices.Equal(reactions, want) {
 			t.Fatalf("reactions = %q, want %q", reactions, want)
 		}
 		if got := h.drops.recorded(); !slices.Equal(got, []string{"daily_budget"}) {
@@ -117,7 +117,7 @@ func TestPanicAfterTheProgressCommentFinalizesIt(t *testing.T) {
 			return tasks[0]
 		}
 		h.dispatched(t, request("maint", push(), "review"))
-		want := []string{"add eyes", "create comment", "task", "edit comment", "create comment", "remove eyes from owner1/pub comment 29"}
+		want := []string{"add +1", "create comment", "task", "edit comment", "create comment", "remove +1 from owner1/pub comment 29"}
 		if events := h.forge.history(); !slices.Equal(events, want) {
 			t.Fatalf("events = %q, want %q", events, want)
 		}
@@ -172,7 +172,7 @@ func TestPanicDuringCleanupIsLoggedAndReleasesTheSlot(t *testing.T) {
 		q := queue.New(0, 1, slog.New(slog.DiscardHandler))
 		h := newHarness(f, q, ratelimit.New(10, 50))
 		h.dispatched(t, request("maint", push(), "review"))
-		if want := []string{"add eyes", "create comment", "remove eyes from owner1/pub comment 29"}; !slices.Equal(f.history(), want) {
+		if want := []string{"add +1", "create comment", "remove +1 from owner1/pub comment 29"}; !slices.Equal(f.history(), want) {
 			t.Fatalf("events = %q, want %q", f.history(), want)
 		}
 		panics := h.logged("dispatch cleanup panicked")

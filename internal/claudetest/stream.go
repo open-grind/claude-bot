@@ -13,13 +13,6 @@ type Usage struct {
 	CacheRead  int64
 }
 
-type Citation struct {
-	Source string
-	Title  string
-	Text   string
-	Index  int
-}
-
 type Stream struct {
 	b          strings.Builder
 	blocks     int
@@ -46,21 +39,9 @@ func (s *Stream) Thinking(text string) *Stream {
 		object{"type": "signature_delta", "signature": "EqQBCgIYAhIMclaudetest=="})
 }
 
-func (s *Stream) Text(text string, citations ...Citation) *Stream {
-	start := object{"type": "text", "text": ""}
-	var deltas []object
-	if len(citations) > 0 {
-		start["citations"] = []any{}
-	}
-	for _, c := range citations {
-		deltas = append(deltas, object{"type": "citations_delta", "citation": object{
-			"type": "search_result_location", "cited_text": c.Text, "source": c.Source, "title": c.Title,
-			"search_result_index": c.Index, "start_block_index": 0, "end_block_index": 1,
-		}})
-	}
+func (s *Stream) Text(text string) *Stream {
 	first, second := halves(text)
-	deltas = append(deltas, object{"type": "text_delta", "text": first}, object{"type": "text_delta", "text": second})
-	return s.block(start, deltas...)
+	return s.block(object{"type": "text", "text": ""}, object{"type": "text_delta", "text": first}, object{"type": "text_delta", "text": second})
 }
 
 func (s *Stream) ToolUse(id, name, input string) *Stream {

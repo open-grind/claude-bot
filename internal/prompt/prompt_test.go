@@ -22,6 +22,9 @@ func TestSummarizeSystemIsStatic(t *testing.T) {
 		"## Task: summarize",
 		"Call get_thread first",
 		"report_progress",
+		"one-sentence bottom line, then at most 4 short bullets",
+		"Never list what the thread lacks",
+		"as a markdown link on a few of your own words with the URL get_thread returns for it",
 	} {
 		if !strings.Contains(system, want) {
 			t.Errorf("system prompt lacks %q", want)
@@ -137,7 +140,7 @@ func TestSandboxSystemPrompts(t *testing.T) {
 }
 
 func TestAskAndReviewRequests(t *testing.T) {
-	j := Job{Repo: "owner1/pub", Number: 1, Pull: true, Title: "greet: trim", Requester: "maint", Bot: "claude-bot", Comment: "@claude review"}
+	j := Job{Repo: "owner1/pub", RepoURL: "http://localhost:3300/owner1/pub/", Number: 1, Pull: true, Title: "greet: trim", Requester: "maint", Bot: "claude-bot", Comment: "@claude review"}
 	full := Sandbox{Commit: "604c7d08", Archive: "forgejo-claude-1a2b3c4d-archive.tar.gz", Diff: "forgejo-claude-1a2b3c4d-diff.patch"}
 	files := "Files attached to the code execution container:\n" +
 		"- forgejo-claude-1a2b3c4d-archive.tar.gz: the repository archive at commit 604c7d08\n" +
@@ -150,6 +153,7 @@ func TestAskAndReviewRequests(t *testing.T) {
 	j.Pull, j.Number = false, 5
 	want := "Files attached to the code execution container:\n" +
 		"- forgejo-claude-1a2b3c4d-partial.tar.gz: a partial archive of the repository at commit f8e7f868 (archive exceeded the 500 MB upload limit; only root-level files were uploaded); forgejo-claude-tree.txt in it lists every path in the tree\n\n" +
+		"Source links: http://localhost:3300/owner1/pub/src/commit/f8e7f868/<path>#L<line>, or #L<start>-L<end> for a range.\n\n" +
 		"Answer the question in the requester's comment. Unpack the archive first, and call report_progress before long steps."
 	if got := Ask(j, partial); !strings.HasSuffix(got, want) || !strings.HasPrefix(got, "Repository: owner1/pub\nIssue #5") {
 		t.Fatalf("ask request =\n%s", got)

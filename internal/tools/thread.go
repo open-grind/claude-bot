@@ -20,7 +20,7 @@ const (
 func Thread(t thread.Thread) agent.Tool {
 	return agent.Tool{
 		Name: "get_thread",
-		Description: "Return the whole issue or pull request conversation as citable search results: the description first, " +
+		Description: "Return the whole issue or pull request conversation as search results: the description first, " +
 			"then every comment, review and inline review comment in chronological order, including earlier output of the bot account. " +
 			"Each result's source is its URL and its title names the kind, id, author and time. A review's title also names its state, " +
 			"\"official\" when Forgejo marks it official (the reviewer's latest approval or change request, by someone with write access), " +

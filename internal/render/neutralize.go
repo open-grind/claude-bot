@@ -37,7 +37,8 @@ type codeFences struct {
 }
 
 type paragraph struct {
-	open bool
+	open  bool
+	allow func(string) bool
 }
 
 type codeSpans struct {
@@ -46,6 +47,8 @@ type codeSpans struct {
 	urlish  bool
 	link    linkPart
 	local   localPart
+	allow   func(string) bool
+	kept    int
 }
 
 type linkPart int
@@ -66,17 +69,22 @@ type localPart struct {
 type frontMatter struct {
 	started bool
 	open    bool
+	allow   func(string) bool
 }
 
 func Neutralize(body string) string {
+	return neutralize(body, nil)
+}
+
+func neutralize(body string, allow func(string) bool) string {
 	var b strings.Builder
 	fences := codeFences{boundary: true}
-	var p paragraph
-	var front frontMatter
+	p := paragraph{allow: allow}
+	front := frontMatter{allow: allow}
 	for line := range strings.Lines(unixNewlines(body)) {
 		defused := line
 		if fences.protects(line) {
-			p = paragraph{}
+			p.open = false
 		} else {
 			defused = p.defuse(line)
 		}
@@ -91,10 +99,10 @@ func (f *frontMatter) neutralize(line, defused string) string {
 	switch {
 	case opening:
 		f.open = true
-		return zeroWidthSpace + defuse(line)
+		return zeroWidthSpace + defuseLinks(line, f.allow)
 	case f.open:
 		f.open = !closesFrontMatter(line)
-		return defuse(line)
+		return defuseLinks(line, f.allow)
 	}
 	return defused
 }
@@ -147,38 +155,59 @@ func (p *paragraph) defuse(line string) string {
 	if isBlank(line) || listItem.MatchString(line) {
 		p.open = false
 	}
-	spans := codeSpans{trusted: !p.open && !fenceLike(line) && !endsWithAttributes(line), open: p.open}
+	spans := codeSpans{trusted: !p.open && !fenceLike(line) && !endsWithAttributes(line), open: p.open, allow: p.allow}
 	defused := spans.defuse(line)
 	p.open = spans.open
 	return defused
 }
 
 func defuse(line string) string {
-	spans := codeSpans{open: true}
+	return defuseLinks(line, nil)
+}
+
+func defuseLinks(line string, allow func(string) bool) string {
+	spans := codeSpans{open: true, allow: allow}
 	return spans.defuse(line)
 }
 
 func (c *codeSpans) defuse(line string) string {
-	var b strings.Builder
+	var b []byte
 	var prev unit
+	var labels []int
+	label := -1
 	content := strings.TrimRight(line, " \t\n")
 	for at := 0; at < len(line); {
 		u := nextUnit(line[at:])
 		c.link = c.link.next(line, at, u)
 		if u.is('`') {
 			end := c.skip(line, at, prev)
-			b.WriteString(line[at:end])
+			b = append(b, line[at:end]...)
 			prev, at = u, end
 			continue
 		}
-		c.observe(line, at, prev, u)
-		if startsMarkup(prev, u) || (prev.char == '@' && onlyLineBreakFollows(content, at)) {
-			b.WriteString(zeroWidthSpace)
+		if end, foreign := c.destination(line, at, prev, u); foreign {
+			b = unlink(b, label)
+			c.link, prev, at = outsideLink, unit{}, end
+			continue
 		}
-		b.WriteString(line[at : at+u.size])
+		c.observe(line, at, prev, u)
+		if startsMarkup(prev, u) || (prev.char == '@' && onlyLineBreakFollows(content, at)) || c.forges(line, at, prev, u) {
+			b = append(b, zeroWidthSpace...)
+		}
+		switch {
+		case c.allow == nil:
+		case u.is('['):
+			labels = append(labels, len(b))
+		case u.is(']'):
+			label = -1
+			if n := len(labels); n > 0 {
+				label, labels = labels[n-1], labels[:n-1]
+			}
+		}
+		b = append(b, line[at:at+u.size]...)
 		prev, at = u, at+u.size
 	}
-	return b.String()
+	return string(b)
 }
 
 func (c *codeSpans) skip(line string, at int, prev unit) int {

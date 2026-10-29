@@ -75,6 +75,7 @@ type Options struct {
 	Budget   *usage.Budget
 	Metrics  Recorder
 	Bot      forgejo.User
+	Site     string
 	Timeout  time.Duration
 	Logger   *slog.Logger
 }
@@ -235,8 +236,16 @@ func (r *Runner) deliver(ctx context.Context, end ending) (delivery, error) {
 			return delivery{review: id}, nil
 		}
 	}
-	reply, err := r.opts.Forge.CreateIssueComment(ctx, r.job.Repo.Owner.Login, r.job.Repo.Name, r.job.Issue, render.Result(r.job.Requester, body))
+	reply, err := r.opts.Forge.CreateIssueComment(ctx, r.job.Repo.Owner.Login, r.job.Repo.Name, r.job.Issue, r.reply(end.result, body))
 	return delivery{comment: reply.ID}, err
+}
+
+func (r *Runner) reply(result Result, body string) string {
+	if !result.RepoLinks {
+		return render.Result(r.job.Requester, body)
+	}
+	repo := render.Repo{Site: r.opts.Site, Owner: r.job.Repo.Owner.Login, Name: r.job.Repo.Name}
+	return repo.Result(r.job.Requester, body)
 }
 
 func (r *Runner) postReview(ctx context.Context, rv forgejo.NewReview, everything string) (int64, bool) {

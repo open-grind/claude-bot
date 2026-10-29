@@ -35,6 +35,7 @@ var closingTag = regexp.MustCompile(`(?i)<\s*/\s*requester_comment\s*>`)
 
 type Job struct {
 	Repo      string
+	RepoURL   string
 	Number    int64
 	Pull      bool
 	Title     string
@@ -122,6 +123,7 @@ func Summarize(j Job) string {
 
 func Ask(j Job, s Sandbox) string {
 	return jobContext(j) + s.describe() + "\n" +
+		fmt.Sprintf("Source links: %s/src/commit/%s/<path>#L<line>, or #L<start>-L<end> for a range.\n\n", strings.TrimRight(j.RepoURL, "/"), s.Commit) +
 		"Answer the question in the requester's comment. Unpack the archive first, and call report_progress before long steps."
 }
 

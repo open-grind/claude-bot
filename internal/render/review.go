@@ -14,7 +14,10 @@ const (
 	noIssues       = "No issues found."
 )
 
-var linkText = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`)
+var (
+	linkText = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`)
+	linkURL  = strings.NewReplacer("(", "%28", ")", "%29", "@", "%40")
+)
 
 type Commit struct {
 	RepoURL string

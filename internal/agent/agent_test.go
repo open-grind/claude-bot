@@ -91,7 +91,7 @@ func (r *recorder) tools() []Tool {
 }
 
 func (r *recorder) request(prompt string) Request {
-	return Request{System: "You summarize threads.", Prompt: prompt, Tools: r.tools(), Citations: true, OnTurn: r.observe}
+	return Request{System: "You summarize threads.", Prompt: prompt, Tools: r.tools(), OnTurn: r.observe}
 }
 
 func body(t *testing.T, srv *claudetest.Server, i int) map[string]any {
@@ -114,7 +114,7 @@ func toolTurn() string {
 
 func answerTurn() string {
 	return claudetest.Message("msg_2", model, claudetest.Usage{Input: 300, Output: 80, CacheRead: 2000}).
-		Text("Alice asked for a version bump.", claudetest.Citation{Source: issueURL + "#issuecomment-42", Title: "comment 42 by alice", Text: "Please bump the version.", Index: 1}).
+		Text("Alice asked for a version bump.").
 		Text(" Nobody objected.").
 		Stop("end_turn")
 }
@@ -126,7 +126,7 @@ func TestClientToolLoop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Passage{{Text: "Alice asked for a version bump.", Sources: []string{issueURL + "#issuecomment-42"}}, {Text: " Nobody objected."}}
+	want := []Passage{{Text: "Alice asked for a version bump."}, {Text: " Nobody objected."}}
 	if !reflect.DeepEqual(result.Passages, want) {
 		t.Fatalf("result = %+v", result)
 	}
@@ -168,7 +168,7 @@ func TestClientToolLoop(t *testing.T) {
 	if len(thread) != 2 || claudetest.Path(t, results[1], "tool_use_id") != "toolu_thread" {
 		t.Fatalf("thread result = %s", claudetest.Encode(t, results[1]))
 	}
-	wantResult := `{"citations":{"enabled":true},"content":[{"text":"Please bump the version.","type":"text"}],"source":"` + issueURL + `#issuecomment-42","title":"comment 42 by alice","type":"search_result"}`
+	wantResult := `{"citations":{"enabled":false},"content":[{"text":"Please bump the version.","type":"text"}],"source":"` + issueURL + `#issuecomment-42","title":"comment 42 by alice","type":"search_result"}`
 	if got := claudetest.Encode(t, thread[1]); got != wantResult {
 		t.Fatalf("search result = %s, want %s", got, wantResult)
 	}
@@ -824,20 +824,6 @@ func TestToolFailuresBecomeErrorResults(t *testing.T) {
 		if got := claudetest.Encode(t, results[i]); got != want[i] {
 			t.Errorf("result %d = %s, want %s", i, got, want[i])
 		}
-	}
-}
-
-func TestCitationsCanBeDisabled(t *testing.T) {
-	srv := claudetest.New(t, toolTurn(), answerTurn())
-	rec := &recorder{}
-	req := rec.request("hi")
-	req.Citations = false
-	if _, err := newAgent(srv, testConfig()).Run(context.Background(), req); err != nil {
-		t.Fatal(err)
-	}
-	thread := claudetest.Encode(t, claudetest.Path(t, body(t, srv, 1), "messages", 2, "content", 1))
-	if strings.Contains(thread, `"enabled":true`) || strings.Count(thread, `"citations":{"enabled":false}`) != 2 {
-		t.Fatalf("thread result = %s", thread)
 	}
 }
 

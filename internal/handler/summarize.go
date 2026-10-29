@@ -33,16 +33,15 @@ func (d Deps) summarize(ctx context.Context, j job.Job, p *progress.Tracker, spe
 	}
 	p.Phase("Summarizing")
 	result, err := d.converse(ctx, s, p, spend, agent.Request{
-		System:    system,
-		Prompt:    prompt.Summarize(request),
-		Citations: true,
+		System: system,
+		Prompt: prompt.Summarize(request),
 	})
 	if err != nil {
 		return job.Result{}, err
 	}
-	body, err := citedAnswer(result, s.thread)
+	body, err := answerText(result)
 	if err != nil {
 		return job.Result{}, err
 	}
-	return job.Result{Body: body}, nil
+	return job.Result{Body: body, RepoLinks: true}, nil
 }

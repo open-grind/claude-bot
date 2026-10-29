@@ -11,7 +11,7 @@ import (
 	"git.opengrind.org/open-grind/claude-bot/internal/usage"
 )
 
-const WorkingReaction = "eyes"
+const WorkingReaction = "+1"
 
 type Job struct {
 	ID        string
@@ -28,6 +28,7 @@ type Result struct {
 	Body        string
 	Review      *forgejo.NewReview
 	Interrupted bool
+	RepoLinks   bool
 }
 
 type Handler func(ctx context.Context, j Job, p *progress.Tracker, spend *usage.Meter) (Result, error)

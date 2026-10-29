@@ -238,6 +238,7 @@ func (o *outcomes) list() []string {
 type reply struct {
 	job.Result
 	Footer string
+	Spent  usage.Report
 }
 
 func rendered(t *testing.T) func(string, error) string {
@@ -283,7 +284,7 @@ func executeEvery(ctx context.Context, t *testing.T, f *fakeForge, h job.Handler
 	if err := tracker.Complete(context.Background(), footer); err != nil {
 		t.Fatal(err)
 	}
-	return reply{Result: result, Footer: footer}, err
+	return reply{Result: result, Footer: footer, Spent: spend.Report()}, err
 }
 
 func deps(f *fakeForge, claude *fakeClaude, ws *fakeWorkspace) Deps {
@@ -309,24 +310,24 @@ func TestSummarizePullWithReplyTarget(t *testing.T) {
 		}
 		spend(req, "claude-opus-5-5", usage.Tokens{Input: 1000, Output: 100})
 		return agent.Result{Passages: []agent.Passage{
-			{Text: "slop's comment says only that the PR trims whitespace.", Sources: []string{pullURL + "#issuecomment-32", "http://elsewhere/x"}},
-			{Text: "\n\nowner1 requested changes.", Sources: []string{pullURL + "#issuecomment-7"}},
+			{Text: "[slop's comment](" + pullURL + "#issuecomment-32) says only that the PR trims whitespace."},
+			{Text: "\n\n[owner1 requested changes](" + pullURL + "#issuecomment-7).\n"},
 		}}, nil
 	}}
 	result, err := run(t, f, claude)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantBody := "slop's comment says only that the PR trims whitespace. [1](" + pullURL + "#issuecomment-32)\n\nowner1 requested changes. [2](" + pullURL + "#issuecomment-7)"
-	if result.Body != wantBody {
-		t.Fatalf("body =\n%s\nwant\n%s", result.Body, wantBody)
+	wantBody := "[slop's comment](" + pullURL + "#issuecomment-32) says only that the PR trims whitespace.\n\n[owner1 requested changes](" + pullURL + "#issuecomment-7)."
+	if result.Body != wantBody || !result.RepoLinks {
+		t.Fatalf("body =\n%s\nwant\n%s\nwith links kept to the repository (%v)", result.Body, wantBody, result.RepoLinks)
 	}
-	if result.Footer != "<sub>claude-opus-5-5 · 1,000 input · 100 output · ~$0.01</sub>" {
+	if result.Footer != "<sub>claude-opus-5-5 · 1,000 input · 100 output</sub>" {
 		t.Fatalf("footer = %q", result.Footer)
 	}
 	req := claude.requests[0]
-	if !req.Citations || req.CodeExecution {
-		t.Fatalf("request = %+v, want citations on and no code execution", req)
+	if req.CodeExecution {
+		t.Fatalf("request = %+v, want no code execution", req)
 	}
 	var names []string
 	for _, tl := range req.Tools {

@@ -76,7 +76,7 @@ func (c *conversation) runTool(ctx context.Context, call anthropic.BetaContentBl
 			Source:    s.URL,
 			Title:     s.Title,
 			Content:   []anthropic.BetaTextBlockParam{{Text: s.Text}},
-			Citations: anthropic.BetaCitationsConfigParam{Enabled: anthropic.Bool(c.req.Citations)},
+			Citations: anthropic.BetaCitationsConfigParam{Enabled: anthropic.Bool(false)},
 		}}
 	}
 	return anthropic.BetaContentBlockParamUnion{OfToolResult: &anthropic.BetaToolResultBlockParam{ToolUseID: call.ID, Content: content}}

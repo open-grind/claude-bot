@@ -84,8 +84,8 @@ func TestParallelShardsRacingTheJobBudgetOvershootByTheTurnsInFlight(t *testing.
 			t.Fatalf("spent $%v in %d turns, want the cap plus at most one turn per shard in flight", spent, turns.Load())
 		}
 		final := r.forge.edits[len(r.forge.edits)-1]
-		if want := fmt.Sprintf("~$%.2f</sub>", spent); !strings.HasPrefix(final, "❌ Failed: job budget of $15.00 reached\n") || !strings.HasSuffix(final, want) || !strings.Contains(final, " · 3 shards · ") {
-			t.Fatalf("progress =\n%s\nwant the failure and the full spend %s", final, want)
+		if !strings.HasPrefix(final, "❌ Failed: job budget of $15.00 reached\n") || !strings.HasSuffix(final, "</sub>") || !strings.Contains(final, " · 3 shards") {
+			t.Fatalf("progress =\n%s\nwant the failure and the usage footer", final)
 		}
 		if strings.Contains(final, "Synthesizing") || slices.ContainsFunc(r.claude.requests, isSynthesis) {
 			t.Fatal("the synthesis ran past the budget")
@@ -126,7 +126,7 @@ func TestJobBudgetPostsTheShardFindingsUnverified(t *testing.T) {
 					t.Fatalf("result =\n%s\nreviews = %+v, want the unverified findings as a comment", body, r.forge.reviewed)
 				}
 				final := r.forge.edits[len(r.forge.edits)-1]
-				if !strings.HasPrefix(final, "✅ Completed in ") || !strings.Contains(final, " · 3 shards · ") {
+				if !strings.HasPrefix(final, "✅ Completed in ") || !strings.HasSuffix(final, " · 3 shards</sub>") {
 					t.Fatalf("progress =\n%s", final)
 				}
 				if spent := r.budget.SpentToday(); spent < 15 || spent > 16 {

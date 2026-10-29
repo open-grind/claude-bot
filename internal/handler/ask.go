@@ -25,16 +25,15 @@ func (d Deps) ask(ctx context.Context, j job.Job, p *progress.Tracker, spend *us
 	}
 	p.Phase("Investigating")
 	result, err := d.converse(ctx, s, p, spend, agent.Request{
-		System:    system,
-		Prompt:    prompt.Ask(d.promptJob(s.thread, j), s.sandbox()),
-		Citations: true,
+		System: system,
+		Prompt: prompt.Ask(d.promptJob(s.thread, j), s.sandbox()),
 	})
 	if err != nil {
 		return job.Result{}, err
 	}
-	body, err := citedAnswer(result, s.thread)
+	body, err := answerText(result)
 	if err != nil {
 		return job.Result{}, err
 	}
-	return job.Result{Body: withNotes(body, s.notes)}, nil
+	return job.Result{Body: withNotes(body, s.notes), RepoLinks: true}, nil
 }

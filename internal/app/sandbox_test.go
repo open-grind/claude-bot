@@ -415,7 +415,7 @@ func TestShardedReviewEndToEnd(t *testing.T) {
 	if got := steps(final); !slices.Equal(got, []string{"Queued", "Reading thread", "Fetching archive", "Uploading 3 files (" + render.Bytes(int64(len(fake.threads["/api/v1/repos/owner1/pub/archive/"+headSHA+".tar.gz"]))) + "+)", "Shard 1/2: cmd/hello", "Shard 2/2: internal/greet", "Synthesizing"}) {
 		t.Fatalf("steps = %q", got)
 	}
-	if !strings.Contains(final, " · 2 shards · ") {
+	if !strings.HasSuffix(final, " · 2 shards</sub>") {
 		t.Fatalf("footer lacks the shard count:\n%s", final)
 	}
 	if deletedEarly.Load() {
@@ -476,7 +476,7 @@ func TestLensReviewEndToEnd(t *testing.T) {
 	if got := steps(final); !slices.Equal(got[4:], []string{"Correctness review", "Security review", "Conventions review", "Tests review", "Synthesizing"}) {
 		t.Fatalf("steps = %q, want one per lens and the synthesis", got)
 	}
-	if !strings.Contains(final, " · 4 reviewers · ") || strings.Contains(final, "shard") {
+	if !strings.HasSuffix(final, " · 4 reviewers</sub>") || strings.Contains(final, "shard") {
 		t.Fatalf("footer lacks the reviewer count:\n%s", final)
 	}
 	memoryID := memoryUpload(t, checkUploadsDeleted(t, claude, "archive.tar.gz", "diff.patch", "memory.tar.gz")).ID

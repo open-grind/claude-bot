@@ -438,7 +438,7 @@ func checkProgress(t *testing.T, versions []version, lines int) {
 	if !strings.HasPrefix(final, "✅ Completed in ") || !strings.Contains(final, "\n\n<details><summary>Log · ") || !strings.Contains(final, "\n</details>\n\n<sub>"+model+" · ") {
 		t.Fatalf("final progress comment =\n%s\nwant ✅ with a collapsed log and the usage footer", final)
 	}
-	if !strings.Contains(final, " · 3 shards · 12 reviewers · ~$") || !strings.Contains(final, " · container ~") {
+	if !strings.HasSuffix(final, " · 3 shards · 12 reviewers</sub>") || !strings.Contains(final, " · container ~") {
 		t.Fatalf("final footer lacks the shard and reviewer counts or the container estimate:\n%s", final)
 	}
 	got := steps(final)

@@ -104,6 +104,7 @@ func newServer(ctx context.Context, cfg config.Config, log *slog.Logger, userAge
 		Budget:   budget,
 		Metrics:  registry,
 		Bot:      bot,
+		Site:     cfg.ForgejoURL,
 		Timeout:  jobTimeout,
 		Logger:   log,
 	}

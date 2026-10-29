@@ -366,6 +366,7 @@ func FuzzNeutralize(f *testing.F) {
 		"## `x <b> {a=\"`\"}", "[^`x] <b> `z`", "``a ` <b>`` `@c`", "www.a/`x <b> `z`",
 		"http:x `https://a.io @a #1 `", "a](http:x) `https://a.io @a`", "- [a](http://h/a#L7): `@a`", "x a`b@a.io @a `",
 		"---\nk: `[[x.png]]`\n---\n`@a`", "\u00a0x---\nk: `(@a)`\n---", "---\n~~~\n@a\n~~~\n---", " ---\n`(#1)`\n---  \n`@b`", "---\u00a0\t\n`@a`\n---",
+		"[a](http://e.example)", "[[a](https://git.example/owner1/pub)](x)", "- [a]: x", "https&#58;//e", "a:", "a:/", "(www.x", "[a](", "[a]\\(",
 	} {
 		f.Add(seed)
 	}
@@ -377,5 +378,6 @@ func FuzzNeutralize(f *testing.F) {
 			}
 		}
 		checkNeutralized(t, in, Neutralize(in))
+		pub.Result("alice", in)
 	})
 }

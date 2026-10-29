@@ -16,7 +16,6 @@ import (
 	"git.opengrind.org/open-grind/claude-bot/internal/prompt"
 	"git.opengrind.org/open-grind/claude-bot/internal/render"
 	"git.opengrind.org/open-grind/claude-bot/internal/review"
-	"git.opengrind.org/open-grind/claude-bot/internal/thread"
 	"git.opengrind.org/open-grind/claude-bot/internal/usage"
 	"git.opengrind.org/open-grind/claude-bot/internal/workspace"
 )
@@ -175,13 +174,6 @@ func (s session) commitAt(j job.Job) render.Commit {
 func answerText(r agent.Result) (string, error) {
 	if text := strings.TrimSpace(plain(r.Passages)); text != "" {
 		return text, nil
-	}
-	return "", errNoAnswer
-}
-
-func citedAnswer(r agent.Result, th thread.Thread) (string, error) {
-	if body := render.Cited(cited(r.Passages, th)); body != "" {
-		return body, nil
 	}
 	return "", errNoAnswer
 }

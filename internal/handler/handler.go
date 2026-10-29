@@ -13,7 +13,6 @@ import (
 	"git.opengrind.org/open-grind/claude-bot/internal/forgejo"
 	"git.opengrind.org/open-grind/claude-bot/internal/job"
 	"git.opengrind.org/open-grind/claude-bot/internal/prompt"
-	"git.opengrind.org/open-grind/claude-bot/internal/render"
 	"git.opengrind.org/open-grind/claude-bot/internal/thread"
 	"git.opengrind.org/open-grind/claude-bot/internal/tools"
 	"git.opengrind.org/open-grind/claude-bot/internal/usage"
@@ -94,6 +93,7 @@ func describingFailures(log *slog.Logger, t agent.Tool) agent.Tool {
 func (d Deps) promptJob(th thread.Thread, j job.Job) prompt.Job {
 	return prompt.Job{
 		Repo:      j.Repo.FullName,
+		RepoURL:   j.Repo.HTMLURL,
 		Number:    th.Number,
 		Pull:      th.Pull,
 		Title:     th.Title,
@@ -112,23 +112,6 @@ func triggerText(th thread.Thread, j job.Job) string {
 		return trigger.Body
 	}
 	return j.Command.Text
-}
-
-func cited(passages []agent.Passage, th thread.Thread) []render.Passage {
-	known := make(map[string]bool, len(th.Items))
-	for _, it := range th.Items {
-		known[it.URL] = true
-	}
-	out := make([]render.Passage, len(passages))
-	for i, p := range passages {
-		out[i] = render.Passage{Text: p.Text}
-		for _, source := range p.Sources {
-			if known[source] {
-				out[i].Sources = append(out[i].Sources, source)
-			}
-		}
-	}
-	return out
 }
 
 func logTurn(log *slog.Logger, t agent.Turn) {

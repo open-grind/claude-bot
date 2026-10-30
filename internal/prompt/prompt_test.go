@@ -22,9 +22,12 @@ func TestSummarizeSystemIsStatic(t *testing.T) {
 		"## Task: summarize",
 		"Call get_thread first",
 		"report_progress",
-		"one-sentence bottom line, then at most 4 short bullets",
-		"Never list what the thread lacks",
-		"as a markdown link on a few of your own words with the URL get_thread returns for it",
+		"This is not a review: never check, prove or judge a claim",
+		"never as reports of what they said",
+		"what the thread lacks (replies, a decision, a linked pull request)",
+		"Give a result in plain words",
+		"Aim for under 80 words and never exceed 120.",
+		"Link a reply only when the summary refers to it, as a markdown link on a few of your own words with the URL get_thread returns for it.",
 	} {
 		if !strings.Contains(system, want) {
 			t.Errorf("system prompt lacks %q", want)
